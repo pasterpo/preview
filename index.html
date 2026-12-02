@@ -70,7 +70,7 @@
 
   <noscript>
     <p style="position:fixed;bottom:12px;left:0;right:0;text-align:center;margin:0">
-      <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" style="color:#9ad">Continue</a>
+      <a href="https://www.youtube.com/watch?v=2qBlE2-WL60" style="color:#9ad">Continue</a>
     </p>
   </noscript>
 
@@ -78,8 +78,8 @@
     // ============ SETTINGS ============
 
     // YouTube video to play. The part after "v=" in a YouTube link is the ID.
-    // Current: https://www.youtube.com/watch?v=dQw4w9WgXcQ
-    var VIDEO_ID = "dQw4w9WgXcQ";
+    // Current: https://www.youtube.com/watch?v=2qBlE2-WL60
+    var VIDEO_ID = "2qBlE2-WL60";
 
     // Optional: play your own video file instead (e.g. "video.mp4" next to this file).
     // Only use a video you made or have the rights to. Leave "" to use YouTube.
@@ -109,6 +109,7 @@
             '<iframe src="https://www.youtube-nocookie.com/embed/' + VIDEO_ID +
             '?autoplay=1&rel=0&playsinline=1" ' +
             'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" ' +
+            'referrerpolicy="strict-origin-when-cross-origin" ' +
             'allowfullscreen title="Video"></iframe>';
         }
         p.style.cursor = "default";
