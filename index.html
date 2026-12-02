@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Neutral title and preview text on purpose: no studio or franchise names here. -->
-<title>Doomsday | Early Access Preview</title>
-<meta name="description" content="Early access preview. Press play.">
+<title>Doomsday | Early Access</title>
+<meta name="description" content="Early access. Press play.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Doomsday | Early Access Preview">
-<meta property="og:description" content="Early access preview. Press play.">
+<meta property="og:title" content="Doomsday | Early Access">
+<meta property="og:description" content="Early access. Press play.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Doomsday | Early Access Preview">
-<meta name="twitter:description" content="Early access preview. Press play.">
+<meta name="twitter:title" content="Doomsday | Early Access">
+<meta name="twitter:description" content="Early access. Press play.">
 <meta name="theme-color" content="#0b0912">
 <style>
   :root { --bg:#0b0912; --fg:#f2eefc; --accent:#7c5cff; }
@@ -19,12 +19,20 @@
   html, body { margin:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
                font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   .player { position:fixed; inset:0; width:100vw; height:100vh; height:100dvh; overflow:hidden;
-            background:
-              radial-gradient(60% 80% at 70% 30%, rgba(124,92,255,.45), transparent 60%),
-              radial-gradient(50% 60% at 20% 80%, rgba(255,80,120,.25), transparent 60%),
-              linear-gradient(160deg, #1a1430, #07050d);
-            cursor:pointer; }
-  .player iframe, .player video { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+            background:#000; cursor:pointer; }
+
+  /* The video sits underneath; the poster "cover" hides it (and YouTube's title bar)
+     until the video is really playing, so slow connections never see the title. */
+  #yt { position:absolute; inset:0; z-index:1; background:#000; }
+  #yt iframe, #yt video { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+
+  .cover { position:absolute; inset:0; z-index:3; transition:opacity .6s ease;
+           background:
+             radial-gradient(60% 80% at 70% 30%, rgba(124,92,255,.45), transparent 60%),
+             radial-gradient(50% 60% at 20% 80%, rgba(255,80,120,.25), transparent 60%),
+             linear-gradient(160deg, #1a1430, #07050d); }
+  .cover.gone { opacity:0; pointer-events:none; }
+
   .title { position:absolute; left:0; right:0; top:34%; text-align:center; pointer-events:none; padding:0 16px; }
   .title h1 { margin:0; font-size:clamp(26px, 6.5vw, 84px); letter-spacing:.14em; font-weight:800;
               text-shadow: 0 0 30px rgba(124,92,255,.7); }
@@ -37,6 +45,16 @@
   .player:hover .play { transform:translate(-50%, 30%) scale(1.08); background:rgba(255,255,255,.24); }
   .play::after { content:""; margin-left:8%; border-style:solid; border-width:16px 0 16px 28px;
                  border-color:transparent transparent transparent #fff; }
+
+  /* Shown instead of the play button while the video loads */
+  .loader { position:absolute; left:0; right:0; top:58%; text-align:center; display:none; pointer-events:none; }
+  .spinner { width:56px; height:56px; margin:0 auto 14px; border-radius:50%;
+             border:4px solid rgba(255,255,255,.2); border-top-color:#fff; animation:spin .9s linear infinite; }
+  .loader span { font-size:14px; letter-spacing:.2em; opacity:.8; }
+  .player.loading .play { display:none; }
+  .player.loading .loader { display:block; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
   .bar { position:absolute; left:0; right:0; bottom:0; padding:14px 20px calc(14px + env(safe-area-inset-bottom));
          background:linear-gradient(transparent, rgba(0,0,0,.7));
          display:flex; align-items:center; gap:12px; font-size:13px; opacity:.9; pointer-events:none; }
@@ -44,32 +62,63 @@
   .track::before { content:""; position:absolute; left:0; top:0; bottom:0; width:0%;
                    background:var(--accent); border-radius:2px; }
 
-  /* Overlays that stay on top of the player and the video */
-  .chip { position:fixed; z-index:10; top:calc(12px + env(safe-area-inset-top)); font-size:12px; line-height:1;
-          padding:8px 12px; border-radius:999px; background:rgba(0,0,0,.55); color:#fff;
-          border:1px solid rgba(255,255,255,.25); backdrop-filter: blur(6px); }
-  #counter { left:12px; display:none; }
-  #share { right:12px; cursor:pointer; font-family:inherit; }
-  #share:hover { background:rgba(0,0,0,.75); }
-  #toast { position:fixed; z-index:11; left:50%; top:calc(56px + env(safe-area-inset-top)); transform:translateX(-50%);
-           padding:8px 14px; border-radius:8px; background:#fff; color:#111; font-size:13px;
+  /* Visit counter chip (top-left) */
+  #counter { position:fixed; z-index:10; left:12px; top:calc(12px + env(safe-area-inset-top)); display:none;
+             font-size:12px; line-height:1; padding:8px 12px; border-radius:999px;
+             background:rgba(0,0,0,.55); color:#fff; border:1px solid rgba(255,255,255,.25);
+             backdrop-filter: blur(6px); }
+
+  /* "Pass it on": hidden until the video is playing, then big, shiny and hard to miss */
+  #sharewrap { position:fixed; z-index:12; left:0; right:0; bottom:calc(76px + env(safe-area-inset-bottom));
+               display:none; justify-content:center; pointer-events:none; padding:0 16px; }
+  #sharewrap.show { display:flex; }
+  #share { pointer-events:auto; position:relative; overflow:hidden; cursor:pointer; border:0;
+           font-family:inherit; font-weight:800; font-size:clamp(18px, 4.2vw, 26px); letter-spacing:.04em;
+           color:#fff; padding:clamp(14px, 3vw, 20px) clamp(28px, 7vw, 52px); border-radius:999px;
+           background:linear-gradient(120deg, #ff3d81, #7c5cff, #22d3ee, #ff3d81);
+           background-size:300% 300%;
+           box-shadow: 0 0 0 3px rgba(255,255,255,.85), 0 10px 40px rgba(124,92,255,.7), 0 0 60px rgba(255,61,129,.5);
+           text-shadow:0 2px 8px rgba(0,0,0,.35);
+           animation: pop .5s cubic-bezier(.2,1.4,.4,1) both, glow 1.8s ease-in-out .5s infinite, flow 4s linear infinite; }
+  #share:hover { filter:brightness(1.12); }
+  #share:active { transform:scale(.97); }
+  #share::after { content:""; position:absolute; top:0; bottom:0; width:40%; left:-60%;
+                  background:linear-gradient(100deg, transparent, rgba(255,255,255,.65), transparent);
+                  transform:skewX(-20deg); animation: shine 2.4s ease-in-out 1s infinite; }
+  @keyframes pop   { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes glow  { 0%,100% { transform:scale(1); } 50% { transform:scale(1.06); } }
+  @keyframes flow  { to { background-position:300% 50%; } }
+  @keyframes shine { 0% { left:-60%; } 55%,100% { left:130%; } }
+  @media (prefers-reduced-motion: reduce) {
+    #share, #share::after, .spinner { animation:none; }
+  }
+
+  #toast { position:fixed; z-index:13; left:50%; bottom:calc(150px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+           padding:10px 16px; border-radius:10px; background:#fff; color:#111; font-size:14px; font-weight:600;
            opacity:0; pointer-events:none; transition:opacity .2s ease; }
   #toast.show { opacity:1; }
 </style>
 </head>
 <body>
-  <div class="player" id="player" role="button" tabindex="0" aria-label="Play early access preview">
-    <div class="title"><h1>PLAY AVENGERS: DOOMSDAY</h1><p>EARLY ACCESS PREVIEW</p></div>
-    <div class="play"></div>
-    <div class="bar"><span>0:00</span><div class="track"></div><span>2:29:36</span></div>
+  <div class="player" id="player" role="button" tabindex="0" aria-label="Play early access video">
+    <div id="yt"></div>
+    <div class="cover" id="cover">
+      <div class="title"><h1>PLAY AVENGERS: DOOMSDAY</h1><p>EARLY ACCESS</p></div>
+      <div class="play"></div>
+      <div class="loader"><div class="spinner"></div><span>LOADING</span></div>
+      <div class="bar"><span>0:00</span><div class="track"></div><span>2:29:36</span></div>
+    </div>
   </div>
 
-  <div class="chip" id="counter"><span id="count">0</span> visits</div>
-  <button class="chip" id="share" type="button">Pass it on</button>
+  <div id="counter"><span id="count">0</span> visits</div>
+
+  <div id="sharewrap">
+    <button id="share" type="button">Pass it on &rarr;</button>
+  </div>
   <div id="toast" role="status" aria-live="polite">Link copied</div>
 
   <noscript>
-    <p style="position:fixed;bottom:12px;left:0;right:0;text-align:center;margin:0">
+    <p style="position:fixed;z-index:20;bottom:12px;left:0;right:0;text-align:center;margin:0">
       <a href="https://www.youtube.com/watch?v=2qBlE2-WL60" style="color:#9ad">Continue</a>
     </p>
   </noscript>
@@ -90,29 +139,88 @@
     var COUNTER_URL = "";
 
     // Text used when someone shares the link.
-    var SHARE_TITLE = "Doomsday | Early Access Preview";
-    var SHARE_TEXT  = "Early access preview. Press play.";
+    var SHARE_TITLE = "Doomsday | Early Access";
+    var SHARE_TEXT  = "Early access. Press play.";
 
     // ==================================
 
     (function () {
       var p = document.getElementById("player");
+      var cover = document.getElementById("cover");
+      var holder = document.getElementById("yt");
+      var shareWrap = document.getElementById("sharewrap");
+
       var started = false;
+      var revealed = false;
+      var state = -2;          // -2 = no info yet; otherwise the YouTube player state
+      var apiReady = false;
+      var attachWanted = false;
+
+      // Load YouTube's player API early so it is ready by the time someone taps play.
+      if (!VIDEO_FILE) {
+        window.onYouTubeIframeAPIReady = function () {
+          apiReady = true;
+          if (attachWanted) attach();
+        };
+        var s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        s.async = true;
+        document.head.appendChild(s);
+      }
+
+      // Remove the cover and show "Pass it on" once the video is really playing.
+      function reveal() {
+        if (revealed) return;
+        revealed = true;
+        cover.classList.add("gone");
+        shareWrap.classList.add("show");
+        setTimeout(function () { cover.style.display = "none"; }, 700);
+      }
+
+      function attach() {
+        if (!(window.YT && YT.Player)) return;
+        try {
+          new YT.Player("ytframe", {
+            events: {
+              onStateChange: function (e) {
+                state = e.data;
+                if (e.data === 1) reveal();      // 1 = playing
+              },
+              onError: function () { reveal(); } // let people see YouTube's own error
+            }
+          });
+        } catch (err) {}
+      }
 
       function start() {
         if (started) return;
         started = true;
+        p.classList.add("loading");
+        p.style.cursor = "default";
+
         if (VIDEO_FILE) {
-          p.innerHTML = '<video src="' + VIDEO_FILE + '" autoplay playsinline controls></video>';
+          holder.innerHTML = '<video id="ytvideo" src="' + VIDEO_FILE + '" autoplay playsinline controls></video>';
+          var v = document.getElementById("ytvideo");
+          v.addEventListener("playing", function () { state = 1; reveal(); });
         } else {
-          p.innerHTML =
-            '<iframe src="https://www.youtube-nocookie.com/embed/' + VIDEO_ID +
-            '?autoplay=1&rel=0&playsinline=1" ' +
+          var origin = location.protocol.indexOf("http") === 0
+            ? "&origin=" + encodeURIComponent(location.origin) : "";
+          holder.innerHTML =
+            '<iframe id="ytframe" src="https://www.youtube-nocookie.com/embed/' + VIDEO_ID +
+            '?autoplay=1&rel=0&playsinline=1&modestbranding=1&enablejsapi=1' + origin + '" ' +
             'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" ' +
             'referrerpolicy="strict-origin-when-cross-origin" ' +
             'allowfullscreen title="Video"></iframe>';
+          if (apiReady) attach(); else attachWanted = true;
         }
-        p.style.cursor = "default";
+
+        // Safety nets, so nobody gets stuck behind the cover:
+        // - if the video is stuck (autoplay blocked), show the player so they can tap play
+        setTimeout(function () { if (state === -1 || state === 5 || state === 2) reveal(); }, 7000);
+        // - if the player gives us no status at all (e.g. blocked script), show it anyway
+        setTimeout(function () { if (state === -2) reveal(); }, 15000);
+        // - hard limit
+        setTimeout(reveal, 40000);
       }
 
       p.addEventListener("click", start);
@@ -127,7 +235,7 @@
         toast.textContent = msg;
         toast.classList.add("show");
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 1800);
+        toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 2000);
       }
       function copyFallback(text) {
         var t = document.createElement("textarea");
@@ -146,11 +254,11 @@
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(url).then(
-            function () { say("Link copied"); },
-            function () { say(copyFallback(url) ? "Link copied" : "Copy the address bar link"); }
+            function () { say("Link copied. Send it to a friend!"); },
+            function () { say(copyFallback(url) ? "Link copied. Send it to a friend!" : "Copy the link from the address bar"); }
           );
         } else {
-          say(copyFallback(url) ? "Link copied" : "Copy the address bar link");
+          say(copyFallback(url) ? "Link copied. Send it to a friend!" : "Copy the link from the address bar");
         }
       });
 
