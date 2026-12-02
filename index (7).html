@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Neutral title and preview text on purpose: no studio or franchise names here. -->
+<title>Doomsday | Early Access Preview</title>
+<meta name="description" content="Early access preview. Press play.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Doomsday | Early Access Preview">
+<meta property="og:description" content="Early access preview. Press play.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Doomsday | Early Access Preview">
+<meta name="twitter:description" content="Early access preview. Press play.">
+<meta name="theme-color" content="#0b0912">
+<style>
+  :root { --bg:#0b0912; --fg:#f2eefc; --accent:#7c5cff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
+               font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .player { position:fixed; inset:0; width:100vw; height:100vh; height:100dvh; overflow:hidden;
+            background:
+              radial-gradient(60% 80% at 70% 30%, rgba(124,92,255,.45), transparent 60%),
+              radial-gradient(50% 60% at 20% 80%, rgba(255,80,120,.25), transparent 60%),
+              linear-gradient(160deg, #1a1430, #07050d);
+            cursor:pointer; }
+  .player iframe, .player video { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+  .title { position:absolute; left:0; right:0; top:34%; text-align:center; pointer-events:none; padding:0 16px; }
+  .title h1 { margin:0; font-size:clamp(26px, 6.5vw, 84px); letter-spacing:.14em; font-weight:800;
+              text-shadow: 0 0 30px rgba(124,92,255,.7); }
+  .title p { margin:.7em 0 0; letter-spacing:.3em; font-size:clamp(11px, 1.6vw, 18px); opacity:.75; }
+  .play { position:absolute; left:50%; top:50%; transform:translate(-50%, 30%);
+          width:clamp(72px, 10vw, 120px); aspect-ratio:1; border-radius:50%;
+          background:rgba(255,255,255,.14); backdrop-filter: blur(6px);
+          border:2px solid rgba(255,255,255,.6); display:grid; place-items:center;
+          transition: transform .15s ease, background .15s ease; }
+  .player:hover .play { transform:translate(-50%, 30%) scale(1.08); background:rgba(255,255,255,.24); }
+  .play::after { content:""; margin-left:8%; border-style:solid; border-width:16px 0 16px 28px;
+                 border-color:transparent transparent transparent #fff; }
+  .bar { position:absolute; left:0; right:0; bottom:0; padding:14px 20px calc(14px + env(safe-area-inset-bottom));
+         background:linear-gradient(transparent, rgba(0,0,0,.7));
+         display:flex; align-items:center; gap:12px; font-size:13px; opacity:.9; pointer-events:none; }
+  .track { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.25); position:relative; }
+  .track::before { content:""; position:absolute; left:0; top:0; bottom:0; width:0%;
+                   background:var(--accent); border-radius:2px; }
+
+  /* Overlays that stay on top of the player and the video */
+  .chip { position:fixed; z-index:10; top:calc(12px + env(safe-area-inset-top)); font-size:12px; line-height:1;
+          padding:8px 12px; border-radius:999px; background:rgba(0,0,0,.55); color:#fff;
+          border:1px solid rgba(255,255,255,.25); backdrop-filter: blur(6px); }
+  #counter { left:12px; display:none; }
+  #share { right:12px; cursor:pointer; font-family:inherit; }
+  #share:hover { background:rgba(0,0,0,.75); }
+  #toast { position:fixed; z-index:11; left:50%; top:calc(56px + env(safe-area-inset-top)); transform:translateX(-50%);
+           padding:8px 14px; border-radius:8px; background:#fff; color:#111; font-size:13px;
+           opacity:0; pointer-events:none; transition:opacity .2s ease; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+  <div class="player" id="player" role="button" tabindex="0" aria-label="Play early access preview">
+    <div class="title"><h1>PLAY AVENGERS: DOOMSDAY</h1><p>EARLY ACCESS PREVIEW</p></div>
+    <div class="play"></div>
+    <div class="bar"><span>0:00</span><div class="track"></div><span>2:29:36</span></div>
+  </div>
+
+  <div class="chip" id="counter"><span id="count">0</span> visits</div>
+  <button class="chip" id="share" type="button">Pass it on</button>
+  <div id="toast" role="status" aria-live="polite">Link copied</div>
+
+  <noscript>
+    <p style="position:fixed;bottom:12px;left:0;right:0;text-align:center;margin:0">
+      <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" style="color:#9ad">Continue</a>
+    </p>
+  </noscript>
+
+  <script>
+    // ============ SETTINGS ============
+
+    // YouTube video to play. The part after "v=" in a YouTube link is the ID.
+    // Current: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+    var VIDEO_ID = "dQw4w9WgXcQ";
+
+    // Optional: play your own video file instead (e.g. "video.mp4" next to this file).
+    // Only use a video you made or have the rights to. Leave "" to use YouTube.
+    var VIDEO_FILE = "";
+
+    // Visit counter: paste your Cloudflare Worker URL here (see worker.js).
+    // Leave "" and the counter simply stays hidden.
+    var COUNTER_URL = "";
+
+    // Text used when someone shares the link.
+    var SHARE_TITLE = "Doomsday | Early Access Preview";
+    var SHARE_TEXT  = "Early access preview. Press play.";
+
+    // ==================================
+
+    (function () {
+      var p = document.getElementById("player");
+      var started = false;
+
+      function start() {
+        if (started) return;
+        started = true;
+        if (VIDEO_FILE) {
+          p.innerHTML = '<video src="' + VIDEO_FILE + '" autoplay playsinline controls></video>';
+        } else {
+          p.innerHTML =
+            '<iframe src="https://www.youtube-nocookie.com/embed/' + VIDEO_ID +
+            '?autoplay=1&rel=0&playsinline=1" ' +
+            'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" ' +
+            'allowfullscreen title="Video"></iframe>';
+        }
+        p.style.cursor = "default";
+      }
+
+      p.addEventListener("click", start);
+      p.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); start(); }
+      });
+
+      // ---- Pass it on (share / copy link) ----
+      var toast = document.getElementById("toast");
+      var toastTimer;
+      function say(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 1800);
+      }
+      function copyFallback(text) {
+        var t = document.createElement("textarea");
+        t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+        document.body.appendChild(t); t.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(t);
+        return ok;
+      }
+      document.getElementById("share").addEventListener("click", function () {
+        var url = location.href.split("#")[0];
+        if (navigator.share) {
+          navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url: url }).catch(function () {});
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(
+            function () { say("Link copied"); },
+            function () { say(copyFallback(url) ? "Link copied" : "Copy the address bar link"); }
+          );
+        } else {
+          say(copyFallback(url) ? "Link copied" : "Copy the address bar link");
+        }
+      });
+
+      // ---- Visit counter ----
+      // Counts once per browser: first visit adds 1, later visits just read the number.
+      if (COUNTER_URL) {
+        var seen = false;
+        try { seen = localStorage.getItem("dd_seen") === "1"; } catch (e) {}
+        fetch(COUNTER_URL, { method: seen ? "GET" : "POST" })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (typeof d.count !== "number") return;
+            document.getElementById("count").textContent = d.count.toLocaleString();
+            document.getElementById("counter").style.display = "block";
+            if (!seen) { try { localStorage.setItem("dd_seen", "1"); } catch (e) {} }
+          })
+          .catch(function () { /* counter stays hidden if the server is unreachable */ });
+      }
+    })();
+  </script>
+</body>
+</html>
